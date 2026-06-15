@@ -1,65 +1,66 @@
-from flask import Flask, request, render_template
-from math import sqrt
+"""Application web de calcul de distance entre deux points d'un plan 2D.
+
+Version corrigee : les controleurs Flask ne contiennent plus de logique de
+calcul ni de duplication ; celle-ci est deleguee au module `distance`.
+"""
+
 from datetime import datetime
 
-app = Flask('my_distance')
+from flask import Flask, jsonify, render_template, request
 
-distances = list()
+from distance import compute_distance, parse_point
 
-@app.route('/', methods=['GET', 'POST'])
+app = Flask("my_distance")
+
+# Historique des calculs (en memoire ; a remplacer par une persistance reelle
+# en production : la liste est perdue au redemarrage et n'est pas partagee).
+distances = []
+
+
+def _record(start, end):
+    """Calcule la distance, enregistre l'historique et renvoie le resultat.
+
+    Centralise la construction du resultat pour eviter toute duplication
+    entre l'interface web et l'API.
+    """
+    result = {
+        "requested_at": datetime.now(),
+        "result_distance": compute_distance(start, end),
+        "start_point": list(start),
+        "end_point": list(end),
+    }
+    distances.append(result)
+    return result
+
+
+@app.route("/", methods=["GET", "POST"])
 def html_calculate():
-    if request.method == 'GET':
-    # Si get, afficher la page vide
-        return render_template('index.html', result=None)
-    if request.method == 'POST':
-    # Si post, calculer et afficher le résultat
-        eNd = tuple(map(lambda x: int(x), request.form['apoint'].split(',')[0:2]))
-        start = list(map(lambda y: int(y), request.form['bpoint'].split(',')[0:2]))
-        startPoint = start
-        result_tmp = sqrt((eNd[1] - start[1])**2 + (eNd[0] - startPoint[0])**2)
-        EndPoint = eNd
-        result =             {
-                    'requested_at': datetime.now(),
-                    'result_distance': result_tmp,
-                    'start_point': startPoint,
-                    'end_point': EndPoint
-                }
-        distances.append({
-                    'requested_at': datetime.now(),
-                    'result_distance': result_tmp,
-                    'start_point': startPoint,
-                    'end_point': EndPoint
-                })    
-        return render_template('index.html', result=result)
+    if request.method == "GET":
+        return render_template("index.html", result=None, error=None)
+    try:
+        start = parse_point(request.form.get("apoint"))
+        end = parse_point(request.form.get("bpoint"))
+    except ValueError as exc:
+        return render_template("index.html", result=None, error=str(exc)), 400
+    result = _record(start, end)
+    return render_template("index.html", result=result, error=None)
 
-@app.route('/api')
-def index():
-    return {}
 
-@app.route('/api/distances')
+@app.route("/api/distances", methods=["GET"])
 def already_calculated():
-    starttime = datetime.now()
-    result = list(map(lambda x: {
-                    'requested_at': x['requested_at'],
-                    'result_distance': x['result_distance'],
-                    'start_point': x['start_point'],
-                    'end_point': x['end_point']        
-    }, distances))
-    end = datetime.now()
-    return result
-    print(f'result given in {end - starttime} secondes')
+    return jsonify(distances)
 
-@app.route('/api/distance', methods=['POST', 'GET', 'PUT'])
-def Calculate():
-    startPoint = request.json['start_point']
-    startPoint = list(map(lambda y: int(y), request.json['start_point'].split(',')[0:2]))
-    EndPoint = tuple(map(lambda x: int(x), request.json['end_point'].split(',')[0:2]))
-    
-    result_tmp = sqrt((EndPoint[1] - startPoint[1])**2 + (EndPoint[0] - startPoint[0])**2)
-    result =             {
-                'requested_at': datetime.now(),
-                'result_distance': result_tmp,
-                'start_point': startPoint,
-                'end_point': EndPoint
-            }
-    return result
+
+@app.route("/api/distance", methods=["POST"])
+def calculate():
+    payload = request.get_json(silent=True) or {}
+    try:
+        start = parse_point(payload.get("start_point"))
+        end = parse_point(payload.get("end_point"))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(_record(start, end))
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
