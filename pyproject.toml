@@ -1,0 +1,27 @@
+[project]
+name = "tp-my-distance"
+version = "0.1.0"
+description = "TP analyse de code / maintenabilite - calcul de distance"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["app", "distance"]
+
+[tool.coverage.report]
+show_missing = true
+exclude_lines = [
+    "if __name__ == .__main__.:",
+]
